@@ -26,6 +26,25 @@ func (s *Store) ListGrantProxyIDs(proxyID string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// CountGrantsByProxy 返回每个代理被授权的用户端数量，用于列表展示。
+func (s *Store) CountGrantsByProxy() (map[string]int, error) {
+	rows, err := s.db.Query(`SELECT proxy_id, COUNT(1) FROM proxy_grants GROUP BY proxy_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int)
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 // ListGrantsByClient 返回某用户端可用的代理（仅启用且已通过审批的）。
 func (s *Store) ListGrantsByClient(clientID string) ([]Grant, error) {
 	rows, err := s.db.Query(`SELECT g.proxy_id, g.client_id, p.name, p.remote_port

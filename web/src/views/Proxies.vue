@@ -2,7 +2,7 @@
   <div>
     <div class="toolbar">
       <el-select v-model="filterClient" placeholder="全部客户端" clearable style="width: 180px" @change="load">
-        <el-option v-for="c in clients" :key="c.id" :label="c.name" :value="c.id" />
+        <el-option v-for="c in agentClients" :key="c.id" :label="c.name" :value="c.id" />
       </el-select>
       <el-button type="primary" @click="openCreate">新建代理</el-button>
       <el-button @click="load">刷新</el-button>
@@ -57,13 +57,19 @@
             {{ formatBytes(row.stat.bytes_in) }} / {{ formatBytes(row.stat.bytes_out) }}
           </template>
         </el-table-column>
+        <el-table-column label="授权用户" width="100">
+          <template #default="{ row }">
+            <el-button v-if="row.grant_count" link type="warning" @click="openGrants(row)">{{ row.grant_count }} 个</el-button>
+            <span v-else class="muted">无</span>
+          </template>
+        </el-table-column>
         <el-table-column label="来源白名单" min-width="150">
           <template #default="{ row }">
             <span v-if="row.allow_cidrs && row.allow_cidrs.length" class="mono">{{ row.allow_cidrs.join(', ') }}</span>
             <span v-else class="muted">不限</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="310" fixed="right">
           <template #default="{ row }">
             <template v-if="row.approval === 'pending'">
               <el-button link type="success" @click="approve(row, 'approve')">通过</el-button>
@@ -71,6 +77,7 @@
             </template>
             <template v-else>
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="warning" @click="openGrants(row)">授权用户</el-button>
               <el-button link type="primary" @click="toggle(row)">{{ row.enabled ? '停用' : '启用' }}</el-button>
               <el-button link type="danger" @click="remove(row)">删除</el-button>
             </template>
@@ -83,7 +90,7 @@
       <el-form :model="form" label-width="110px">
         <el-form-item label="客户端">
           <el-select v-model="form.client_id" :disabled="!!editing" placeholder="选择客户端" style="width: 100%">
-            <el-option v-for="c in clients" :key="c.id" :label="c.name" :value="c.id" />
+            <el-option v-for="c in agentClients" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="名称">
@@ -121,11 +128,25 @@
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="grantVisible" :title="grantProxy ? `授权用户 - ${grantProxy.name}` : '授权用户'" width="520px">
+      <el-alert type="info" :closable="false" show-icon
+        title="只有用户端可以访问被授权的代理"
+        description="用户端会在本机 127.0.0.1 起随机端口映射该代理；撤销授权会立即断开该用户端对应的活动连接。" />
+      <el-select v-model="grantIds" multiple filterable placeholder="选择用户端" style="width: 100%; margin-top: 14px">
+        <el-option v-for="c in userClients" :key="c.id" :label="`${c.name}（${c.online ? '在线' : '离线'}）`" :value="c.id" />
+      </el-select>
+      <div v-if="!userClients.length" class="muted" style="margin-top: 8px">还没有用户端，请先在「客户端」页面新建类型为用户端的客户端。</div>
+      <template #footer>
+        <el-button @click="grantVisible = false">取消</el-button>
+        <el-button type="primary" :loading="grantSaving" @click="saveGrants">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { errText } from '../api'
 import { formatBytes } from '../utils'
@@ -138,6 +159,13 @@ const saving = ref(false)
 const visible = ref(false)
 const editing = ref(null)
 const cidrsText = ref('')
+const grantVisible = ref(false)
+const grantProxy = ref(null)
+const grantIds = ref([])
+const grantSaving = ref(false)
+// 代理只属于内网客户端；用户端只作为授权对象出现
+const agentClients = computed(() => clients.value.filter((c) => c.kind !== 'user'))
+const userClients = computed(() => clients.value.filter((c) => c.kind === 'user'))
 const appOptions = [
   { value: '', label: '不绑定（普通 TCP）' },
   { value: 'mysql', label: 'MySQL / MariaDB' },
@@ -264,6 +292,34 @@ async function remove(row) {
     await load()
   } catch (e) {
     ElMessage.error(errText(e))
+  }
+}
+
+async function openGrants(row) {
+  grantProxy.value = row
+  grantIds.value = []
+  try {
+    const { data } = await api.get(`/api/proxies/${row.id}/grants`)
+    grantIds.value = data.client_ids || []
+  } catch (e) {
+    ElMessage.error(errText(e))
+    return
+  }
+  grantVisible.value = true
+}
+
+async function saveGrants() {
+  if (!grantProxy.value) return
+  grantSaving.value = true
+  try {
+    await api.put(`/api/proxies/${grantProxy.value.id}/grants`, { client_ids: grantIds.value })
+    ElMessage.success('授权已保存')
+    grantVisible.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(errText(e))
+  } finally {
+    grantSaving.value = false
   }
 }
 

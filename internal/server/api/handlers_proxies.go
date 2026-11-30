@@ -20,6 +20,7 @@ type proxyDTO struct {
 	*store.Proxy
 	ClientName string     `json:"client_name"`
 	Online     bool       `json:"online"`
+	GrantCount int        `json:"grant_count"`
 	Stat       proxy.Stat `json:"stat"`
 }
 
@@ -39,9 +40,12 @@ func (s *Server) handleListProxies(c *gin.Context) {
 		return
 	}
 	stats := s.ph.Snapshot()
+	grants, _ := s.st.CountGrantsByProxy()
 	out := make([]proxyDTO, 0, len(list))
 	for _, p := range list {
-		out = append(out, s.toProxyDTO(p, stats))
+		dto := s.toProxyDTO(p, stats)
+		dto.GrantCount = grants[p.ID]
+		out = append(out, dto)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": out, "total": len(out)})
 }

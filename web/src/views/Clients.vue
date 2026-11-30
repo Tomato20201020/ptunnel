@@ -15,6 +15,12 @@
             <div class="muted mono">{{ row.id }}</div>
           </template>
         </el-table-column>
+        <el-table-column label="类型" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.kind === 'user'" type="warning" size="small">用户端</el-tag>
+            <el-tag v-else type="info" size="small">内网客户端</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
             <el-tag v-if="!row.enabled" type="info" size="small">已禁用</el-tag>
@@ -34,7 +40,9 @@
             <div class="muted mono">{{ row.remote_addr || '-' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="代理数" width="90" prop="proxy_count" />
+        <el-table-column label="代理 / 授权" width="110">
+          <template #default="{ row }">{{ row.kind === 'user' ? (row.grant_count || 0) : (row.proxy_count || 0) }}</template>
+        </el-table-column>
         <el-table-column label="待审批" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.pending_count" type="warning" size="small">{{ row.pending_count }}</el-tag>
@@ -59,6 +67,15 @@
 
     <el-dialog v-model="createVisible" title="新建客户端" width="440px">
       <el-form :model="form" label-width="80px">
+        <el-form-item label="类型">
+          <el-radio-group v-model="form.kind">
+            <el-radio value="agent">内网客户端</el-radio>
+            <el-radio value="user">用户端</el-radio>
+          </el-radio-group>
+          <div class="muted" style="margin-top: 4px">
+            {{ form.kind === 'user' ? '用户端只做端口映射，需要单独授权可访问的代理' : '内网客户端运行在被访问的内网机器上，负责注册代理' }}
+          </div>
+        </el-form-item>
         <el-form-item label="名称">
           <el-input v-model="form.name" placeholder="例如 web01" />
         </el-form-item>
@@ -158,7 +175,7 @@ const createVisible = ref(false)
 const tokenVisible = ref(false)
 const token = ref('')
 const tokenClient = ref(null)
-const form = reactive({ name: '', remark: '' })
+const form = reactive({ kind: 'agent', name: '', remark: '' })
 
 const releasesVisible = ref(false)
 const releases = ref([])
@@ -170,6 +187,13 @@ let pollTimer = null
 
 const tokenConfig = computed(() => {
   if (!tokenClient.value) return ''
+  if (tokenClient.value.kind === 'user') {
+    return [
+      '打开 ptunnel-user 后在控制台填写：',
+      `  服务端地址：<服务端地址>:8443`,
+      `  注册令牌：${token.value}`
+    ].join('\n')
+  }
   return [
     'server:',
     `  addr: <服务端地址:8443>`,
@@ -192,6 +216,7 @@ async function load() {
 }
 
 function openCreate() {
+  form.kind = 'agent'
   form.name = ''
   form.remark = ''
   createVisible.value = true
