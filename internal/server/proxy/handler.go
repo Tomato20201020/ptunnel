@@ -46,6 +46,8 @@ type activeConn struct {
 	connID     string
 	clientID   string
 	clientName string
+	userID     string
+	userName   string
 	proxyID    string
 	proxyName  string
 	protocol   string
@@ -63,6 +65,8 @@ type ActiveConnInfo struct {
 	ConnID     string    `json:"conn_id"`
 	ClientID   string    `json:"client_id"`
 	ClientName string    `json:"client_name"`
+	UserID     string    `json:"user_id"`
+	UserName   string    `json:"user_name"`
 	ProxyID    string    `json:"proxy_id"`
 	ProxyName  string    `json:"proxy_name"`
 	Protocol   string    `json:"protocol"`
@@ -173,6 +177,8 @@ func (h *Handler) ActiveConns() []ActiveConnInfo {
 			ConnID:     ac.connID,
 			ClientID:   ac.clientID,
 			ClientName: ac.clientName,
+			UserID:     ac.userID,
+			UserName:   ac.userName,
 			ProxyID:    ac.proxyID,
 			ProxyName:  ac.proxyName,
 			Protocol:   ac.protocol,
@@ -295,6 +301,8 @@ func (h *Handler) PortHandler(p portmgr.Proxy, c net.Conn) {
 		connID:     connID,
 		clientID:   p.ClientID,
 		clientName: clientName,
+		userID:     entry.UserID,
+		userName:   entry.UserName,
 		proxyID:    p.ID,
 		proxyName:  p.Name,
 		protocol:   p.Protocol,
@@ -351,6 +359,8 @@ func (h *Handler) newSniffer(p portmgr.Proxy, entry *store.ConnLog) io.Writer {
 		ConnID:     entry.ConnID,
 		ClientID:   p.ClientID,
 		ClientName: entry.ClientName,
+		UserID:     entry.UserID,
+		UserName:   entry.UserName,
 		ProxyID:    p.ID,
 		ProxyName:  p.Name,
 		AppType:    p.AppType,

@@ -84,7 +84,7 @@ func (s *Server) handleExportConnections(c *gin.Context) {
 	_, _ = c.Writer.Write([]byte("\xEF\xBB\xBF"))
 
 	w := csv.NewWriter(c.Writer)
-	_ = w.Write([]string{"开始时间", "结束时间", "连接时长(ms)", "来源IP", "来源端口", "来源MAC", "服务端端口", "客户端", "代理", "目标地址", "上行字节", "下行字节", "结束原因"})
+	_ = w.Write([]string{"开始时间", "结束时间", "连接时长(ms)", "来源IP", "来源端口", "来源MAC", "服务端端口", "客户端", "用户端", "代理", "目标地址", "上行字节", "下行字节", "结束原因"})
 
 	exported := 0
 	for page := 1; page <= 200 && exported < 100000; page++ {
@@ -107,6 +107,7 @@ func (s *Server) handleExportConnections(c *gin.Context) {
 				it.SrcMAC,
 				strconv.Itoa(it.RemotePort),
 				it.ClientName,
+				it.UserName,
 				it.ProxyName,
 				it.TargetAddr,
 				strconv.FormatInt(it.BytesIn, 10),

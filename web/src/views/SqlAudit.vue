@@ -54,6 +54,12 @@
             <div class="muted">{{ row.proxy_name }}</div>
           </template>
         </el-table-column>
+        <el-table-column label="用户端" width="110">
+          <template #default="{ row }">
+            <span v-if="row.user_name">{{ row.user_name }}</span>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="应用" width="120">
           <template #default="{ row }">
             <el-tag size="small" type="success">{{ appLabel(row.app_type) }}</el-tag>
@@ -89,6 +95,12 @@
           <span v-else class="muted">未获取（跨网段/公网访问无 MAC）</span>
         </el-descriptions-item>
         <el-descriptions-item label="客户端">{{ detail.client_name }}</el-descriptions-item>
+        <el-descriptions-item label="用户端">
+          <template v-if="detail.user_name">
+            {{ detail.user_name }}<span class="muted mono">（{{ detail.user_id }}）</span>
+          </template>
+          <span v-else class="muted">公网直连</span>
+        </el-descriptions-item>
         <el-descriptions-item label="代理">{{ detail.proxy_name }}（{{ detail.proxy_id }}）</el-descriptions-item>
         <el-descriptions-item label="应用类型">{{ appLabel(detail.app_type) }}</el-descriptions-item>
         <el-descriptions-item label="转发目标">{{ detail.target_addr }}</el-descriptions-item>

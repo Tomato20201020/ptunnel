@@ -23,15 +23,18 @@ type Record struct {
 	ConnID     string    `json:"conn_id"`
 	ClientID   string    `json:"client_id"`
 	ClientName string    `json:"client_name"`
-	ProxyID    string    `json:"proxy_id"`
-	ProxyName  string    `json:"proxy_name"`
-	AppType    string    `json:"app_type"`
-	SrcIP      string    `json:"src_ip"`
-	SrcPort    int       `json:"src_port"`
-	SrcMAC     string    `json:"src_mac"`
-	TargetAddr string    `json:"target_addr"`
-	Kind       string    `json:"kind"`
-	SQL        string    `json:"sql"`
+	// UserID / UserName 标识经用户端接入的具体用户（普通公网直连为空）。
+	UserID     string `json:"user_id"`
+	UserName   string `json:"user_name"`
+	ProxyID    string `json:"proxy_id"`
+	ProxyName  string `json:"proxy_name"`
+	AppType    string `json:"app_type"`
+	SrcIP      string `json:"src_ip"`
+	SrcPort    int    `json:"src_port"`
+	SrcMAC     string `json:"src_mac"`
+	TargetAddr string `json:"target_addr"`
+	Kind       string `json:"kind"`
+	SQL        string `json:"sql"`
 }
 
 // Writer 异步写入 SQL 审计日志；队列满时丢弃并计数，不阻塞转发。

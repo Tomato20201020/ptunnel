@@ -38,6 +38,12 @@
         </el-table-column>
         <el-table-column label="服务端端口" width="110" prop="remote_port" />
         <el-table-column label="客户端" width="110" prop="client_name" />
+        <el-table-column label="用户端" width="110">
+          <template #default="{ row }">
+            <span v-if="row.user_name">{{ row.user_name }}</span>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="代理" width="120" prop="proxy_name" />
         <el-table-column label="目标地址" min-width="160">
           <template #default="{ row }"><span class="mono">{{ row.target_addr }}</span></template>
@@ -74,6 +80,12 @@
         </el-descriptions-item>
         <el-descriptions-item label="服务端端口">{{ detail.listen_addr }}</el-descriptions-item>
         <el-descriptions-item label="客户端">{{ detail.client_name }}</el-descriptions-item>
+        <el-descriptions-item label="用户端">
+          <template v-if="detail.user_name">
+            {{ detail.user_name }}<span class="muted mono">（{{ detail.user_id }}）</span>
+          </template>
+          <span v-else class="muted">公网直连</span>
+        </el-descriptions-item>
         <el-descriptions-item label="代理">{{ detail.proxy_name }}（{{ detail.proxy_id }}）</el-descriptions-item>
         <el-descriptions-item label="转发目标">{{ detail.target_addr }}</el-descriptions-item>
         <el-descriptions-item label="开始时间">{{ formatTime(detail.started_at) }}</el-descriptions-item>
