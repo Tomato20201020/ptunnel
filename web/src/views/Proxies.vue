@@ -159,6 +159,7 @@ const saving = ref(false)
 const visible = ref(false)
 const editing = ref(null)
 const cidrsText = ref('')
+const defaultPort = 20000
 const grantVisible = ref(false)
 const grantProxy = ref(null)
 const grantIds = ref([])
@@ -207,14 +208,25 @@ async function load() {
   }
 }
 
-function openCreate() {
+async function openCreate() {
   editing.value = null
+  // 默认端口取现有代理中最大的端口 +1，避免每次都要手改
+  let nextPort = defaultPort
+  try {
+    const { data } = await api.get('/api/proxies')
+    const ports = (data.items || []).map((p) => p.remote_port).filter((n) => n > 0)
+    if (ports.length) {
+      nextPort = Math.min(Math.max(...ports) + 1, 65535)
+    }
+  } catch {
+    // 查询失败时退回默认端口
+  }
   Object.assign(form, {
     client_id: filterClient.value || (clients.value[0] && clients.value[0].id) || '',
     name: '',
     protocol: 'tcp',
     bind_addr: '0.0.0.0',
-    remote_port: 20000,
+    remote_port: nextPort,
     target_addr: '',
     app_type: '',
     max_conns: 0,
