@@ -1,6 +1,6 @@
 VERSION ?= dev
 
-.PHONY: all web build test fmt lint clean
+.PHONY: all web build user test fmt lint clean
 
 all: web build
 
@@ -11,6 +11,10 @@ web:
 build:
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/ptunnel-server.exe ./cmd/ptunnel-server
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/ptunnel-client.exe ./cmd/ptunnel-client
+	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/ptunnel-user.exe ./cmd/ptunnel-user
+
+user:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-user.ps1 -Version $(VERSION)
 
 test:
 	go test -race -count=1 ./...

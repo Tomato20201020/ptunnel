@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,12 +20,27 @@ type userConn struct {
 	clientName string
 	proxyID    string
 	remote     net.Addr
+	revoked    atomic.Bool
 }
 
 func (c *userConn) RemoteAddr() net.Addr { return c.remote }
 
 // UserLabel 实现 proxy.UserIdent。
 func (c *userConn) UserLabel() (string, string) { return c.clientID, c.clientName }
+
+// CloseReason 实现 proxy.CloseReasoner：因撤销授权被关闭时标注为 user_revoked。
+func (c *userConn) CloseReason() string {
+	if c.revoked.Load() {
+		return "user_revoked"
+	}
+	return ""
+}
+
+// closeRevoked 标记为用户授权被撤销后关闭，供审计记录结束原因。
+func (c *userConn) closeRevoked() {
+	c.revoked.Store(true)
+	_ = c.Close()
+}
 
 // staticAddr 仅用于承载 "ip:port" 文本形式的远端地址。
 type staticAddr string
@@ -100,7 +116,7 @@ func (s *Server) closeUserConns(clientID string, proxyIDs map[string]bool) int {
 	}
 	s.userMu.Unlock()
 	for _, c := range targets {
-		_ = c.Close()
+		c.closeRevoked()
 	}
 	return len(targets)
 }

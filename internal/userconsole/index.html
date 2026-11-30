@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PortTunnel 用户端</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #303133;
+    --muted: #909399;
+    --line: #e4e7ed;
+    --primary: #409eff;
+    --success: #67c23a;
+    --warning: #e6a23c;
+    --danger: #f56c6c;
+    --info: #909399;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 14px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header .ver { color: var(--muted); font-size: 12px; }
+  .pill {
+    margin-left: auto; padding: 3px 12px; border-radius: 999px;
+    font-size: 12px; background: #eef1f6; color: var(--muted);
+  }
+  .pill.on { background: #e7f7e0; color: #3f9a2a; }
+  .pill.err { background: #fdecec; color: #c94b4b; }
+  .pill.busy { background: #fdf3e2; color: #b57c1a; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 24px; }
+  .kv { display: flex; flex-direction: column; gap: 2px; }
+  .kv span { color: var(--muted); font-size: 12px; }
+  .kv b { font-weight: 500; word-break: break-all; }
+  label { display: block; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+  input {
+    display: block; width: 100%; margin-top: 4px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 6px; font-size: 14px;
+    color: var(--text); background: #fff; outline: none;
+  }
+  input:focus { border-color: var(--primary); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  button {
+    padding: 8px 16px; border: 1px solid var(--primary); border-radius: 6px;
+    background: var(--primary); color: #fff; font-size: 14px; cursor: pointer;
+  }
+  button.ghost { background: #fff; color: var(--text); border-color: var(--line); }
+  button:disabled { opacity: .6; cursor: default; }
+  .msg { margin-top: 10px; font-size: 13px; }
+  .msg.err { color: var(--danger); }
+  .msg.ok { color: var(--success); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; }
+  td.addr { font-family: Consolas, "Courier New", monospace; }
+  .copy {
+    margin-left: 8px; padding: 1px 8px; font-size: 12px;
+    border: 1px solid var(--line); background: #fff; color: var(--primary);
+  }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; }
+  .tag.fixed { background: #fdf3e2; color: #b57c1a; }
+  .tag.err { background: #fdecec; color: #c94b4b; }
+  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  #logs {
+    margin: 0; max-height: 260px; overflow: auto; background: #fafbfc;
+    border: 1px solid var(--line); border-radius: 6px; padding: 10px;
+    font-family: Consolas, "Courier New", monospace; font-size: 12px;
+    line-height: 1.6; white-space: pre-wrap; word-break: break-all;
+  }
+  .log-warn { color: #b57c1a; }
+  .log-err { color: #c94b4b; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>PortTunnel 用户端</h1>
+    <span class="ver" id="ver"></span>
+    <span class="pill" id="state">未配置</span>
+  </header>
+
+  <section class="card">
+    <h2>连接状态</h2>
+    <div class="rows">
+      <div class="kv"><span>服务端</span><b id="srv">-</b></div>
+      <div class="kv"><span>客户端 ID</span><b id="cid">-</b></div>
+      <div class="kv"><span>名称</span><b id="name">-</b></div>
+      <div class="kv"><span>最近错误</span><b id="lastErr">-</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>配置</h2>
+    <label>服务端地址
+      <input id="addr" placeholder="例如 tunnel.example.com:8443" autocomplete="off">
+    </label>
+    <label>注册令牌
+      <input id="token" placeholder="首次注册时填写；已完成注册可留空" autocomplete="off">
+    </label>
+    <label>名称
+      <input id="nameInput" placeholder="可选，默认 user" autocomplete="off">
+    </label>
+    <div class="actions">
+      <button id="save">保存并重连</button>
+      <button id="reconnect" class="ghost">重新连接</button>
+      <button id="opendir" class="ghost">打开配置目录</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2>本地映射</h2>
+    <table>
+      <thead>
+      <tr><th>代理</th><th>服务端端口</th><th>本地地址</th><th>状态</th></tr>
+      </thead>
+      <tbody id="mappings"></tbody>
+    </table>
+    <div class="empty" id="mapEmpty">暂无授权映射，请让管理员在服务端为你的用户端授权代理</div>
+  </section>
+
+  <section class="card">
+    <h2>日志</h2>
+    <pre id="logs"></pre>
+  </section>
+</div>
+
+<script>
+const stateLabels = {
+  unconfigured: ['未配置', ''],
+  registering: ['注册中', 'busy'],
+  connecting: ['连接中', 'busy'],
+  connected: ['已连接', 'on'],
+  disconnected: ['已断开', 'err']
+};
+
+let lastEventSeq = 0;
+let firstStatus = true;
+
+function el(id) { return document.getElementById(id); }
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    const msg = (data && data.message) || ('请求失败 (' + res.status + ')');
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function setState(state) {
+  const meta = stateLabels[state] || [state, ''];
+  const node = el('state');
+  node.textContent = meta[0];
+  node.className = 'pill' + (meta[1] ? ' ' + meta[1] : '');
+}
+
+function renderStatus(st) {
+  setState(st.state);
+  el('ver').textContent = st.version ? ('v' + st.version) : '';
+  el('srv').textContent = st.server || '-';
+  el('cid').textContent = st.client_id || '-';
+  el('name').textContent = st.name || '-';
+  el('lastErr').textContent = st.last_error || '-';
+  if (firstStatus) {
+    el('addr').value = st.server || '';
+    el('nameInput').value = st.name || '';
+    firstStatus = false;
+  }
+  const tb = el('mappings');
+  tb.innerHTML = '';
+  const list = st.mappings || [];
+  el('mapEmpty').style.display = list.length ? 'none' : 'block';
+  for (const m of list) {
+    const tr = document.createElement('tr');
+    const name = document.createElement('td');
+    name.textContent = m.name + '  ';
+    if (m.fixed) {
+      const tag = document.createElement('span');
+      tag.className = 'tag fixed';
+      tag.textContent = '固定端口';
+      name.appendChild(tag);
+    }
+    tr.appendChild(name);
+
+    const rp = document.createElement('td');
+    rp.textContent = m.remote_port;
+    tr.appendChild(rp);
+
+    const la = document.createElement('td');
+    la.className = 'addr';
+    if (m.local_addr) {
+      la.textContent = m.local_addr;
+      const btn = document.createElement('button');
+      btn.className = 'copy';
+      btn.textContent = '复制';
+      btn.onclick = () => copyText(m.local_addr);
+      la.appendChild(btn);
+    } else {
+      la.textContent = '-';
+    }
+    tr.appendChild(la);
+
+    const stCell = document.createElement('td');
+    if (m.error) {
+      const tag = document.createElement('span');
+      tag.className = 'tag err';
+      tag.textContent = m.error;
+      stCell.appendChild(tag);
+    } else {
+      stCell.textContent = '监听中';
+    }
+    tr.appendChild(stCell);
+    tb.appendChild(tr);
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const data = await api('/api/status');
+    renderStatus(data.status);
+  } catch (e) {
+    setState('disconnected');
+  }
+}
+
+async function refreshEvents() {
+  try {
+    const data = await api('/api/events?after=' + lastEventSeq);
+    const events = data.events || [];
+    if (events.length) {
+      const box = el('logs');
+      const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
+      for (const ev of events) {
+        lastEventSeq = Math.max(lastEventSeq, ev.seq);
+        const line = document.createElement('div');
+        line.className = ev.level === 'warn' ? 'log-warn' : (ev.level === 'error' ? 'log-err' : '');
+        const t = new Date(ev.time);
+        const ts = t.toLocaleTimeString('zh-CN', { hour12: false });
+        line.textContent = '[' + ts + '] ' + ev.message;
+        box.appendChild(line);
+      }
+      while (box.childElementCount > 300) box.removeChild(box.firstChild);
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) { /* 忽略轮询错误 */ }
+}
+
+function showMsg(text, ok) {
+  const node = el('msg');
+  node.textContent = text;
+  node.className = 'msg ' + (ok ? 'ok' : 'err');
+  if (text) setTimeout(() => { if (node.textContent === text) { node.textContent = ''; } }, 5000);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showMsg('已复制 ' + text, true);
+  } catch (e) {
+    showMsg('复制失败，请手动选择复制', false);
+  }
+}
+
+el('save').onclick = async () => {
+  const addr = el('addr').value.trim();
+  const token = el('token').value.trim();
+  const name = el('nameInput').value.trim();
+  if (!addr) { showMsg('请填写服务端地址', false); return; }
+  const btn = el('save');
+  btn.disabled = true;
+  try {
+    const data = await api('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addr, token, name })
+    });
+    el('token').value = '';
+    renderStatus(data.status);
+    showMsg('配置已保存，正在连接服务端', true);
+  } catch (e) {
+    showMsg(e.message, false);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+el('reconnect').onclick = async () => {
+  try {
+    await api('/api/reconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    showMsg('已触发重连', true);
+  } catch (e) {
+    showMsg(e.message, false);
+  }
+};
+
+el('opendir').onclick = async () => {
+  try {
+    await api('/api/open-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  } catch (e) {
+    showMsg(e.message, false);
+  }
+};
+
+refreshStatus();
+refreshEvents();
+setInterval(refreshStatus, 2000);
+setInterval(refreshEvents, 2000);
+</script>
+</body>
+</html>

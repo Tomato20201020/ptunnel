@@ -2,13 +2,16 @@
 
 PortTunnel 是一套自托管的 TCP 内网穿透与端口映射系统：客户端部署在内网，主动外连服务端建立 mTLS 隧道；服务端对外暴露代理端口，把访问流量转发到内网目标，并提供 Web 管理台、连接审计、SQL 语句审计与运行状态监控。
 
-当前版本：**v0.4.0**
+另外提供 **用户端（`ptunnel-user`）**：使用方在管理台被授权后，用单文件程序把服务端代理映射到本机 `127.0.0.1`，无需能访问服务端代理端口。
+
+当前版本：**v0.5.0**
 
 ## 功能特性
 
 - **mTLS 隧道**：强制 TLS 1.3 + 双向认证 + yamux 多路复用，客户端无需公网 IP、无需入站放行；隧道端口按 ALPN 分流，对外表现为普通 HTTP/2 长连接。
 - **动态端口映射**：服务端热加载代理端口（默认 `20000-30000`），支持来源 IP 白名单、单代理连接上限与限速。
 - **集中管理**：客户端注册令牌、证书签发/吊销、代理审批、启停与配置下发均可在 Web 管理台完成。
+- **用户端按需授权**：新增 `ptunnel-user` 单文件程序，用户端注册后由管理员按「代理 ↔ 用户端」授权；用户端把授权代理映射到本机随机回环端口，撤销授权立即断开连接并收回本地监听。
 - **在线升级**：上传各平台（amd64 / arm64 / armv7）客户端产物后，管理台可对版本较低的客户端一键升级，客户端自动领取对应架构的包，校验 sha256 后原地重启。
 - **连接审计**：记录来源 IP/端口/MAC、代理、目标地址、起止时间、双向字节与结束原因；支持 `full / sample / off`。
 - **SQL 语句审计**：对绑定应用类型的代理解析明文协议，提取 MySQL/MariaDB、PostgreSQL、SQL Server、Oracle/达梦、Redis、MongoDB 的语句或命令，按天落盘并自动压缩清理。
@@ -25,12 +28,15 @@ flowchart LR
     S <-->|mTLS + yamux| C[ptunnel-client<br/>部署在内网]
     C --> D[目标服务<br/>host:port]
     A[管理员浏览器] -->|HTTPS 9443| S
+    US[ptunnel-user<br/>使用方本机] -->|mTLS + yamux 8443| S
+    B[用户程序] -->|127.0.0.1:随机端口| US
 ```
 
 | 组件 | 作用 | 默认端口 |
 | --- | --- | --- |
 | `ptunnel-server` | 对外暴露代理端口、隧道接入、Web 管理台 | 隧道 `8443`、管理 `9443` |
 | `ptunnel-client` | 内网侧主动外连服务端并执行转发 | 无监听端口 |
+| `ptunnel-user` | 使用方单文件程序，把被授权的代理映射到本机回环端口 | 本地 `127.0.0.1:随机` |
 
 ## 快速开始
 
@@ -104,6 +110,51 @@ GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w -X main.version
 - 客户端二进制所在目录必须可写，否则升级失败并回报原因（列表中「升级失败」可悬停查看详情）；
 - 升级期间该客户端承载的代理连接会短暂中断。
 
+## 用户端（ptunnel-user）
+
+用户端给**使用方**使用：它不监听公网、不提供目标，只把管理员授权给它的代理映射到本机 `127.0.0.1` 的随机端口，因此服务端代理端口可以不对外开放。
+
+### 使用流程
+
+1. 管理台 →「客户端」→「新建客户端」，类型选择**用户端**，把弹出的注册令牌发给使用方；
+2. 管理台 →「端口代理」，在目标代理行点「授权用户」，勾选该用户端并保存；
+3. 使用方运行 `ptunnel-user`（Windows 双击即可），浏览器会自动打开本地控制台；
+4. 在控制台填写**服务端地址**（`host:8443`）、**注册令牌**、名称，点「保存并重连」；
+5. 连接成功后「本地映射」会列出 `代理名称 → 127.0.0.1:端口`，把业务程序指向该地址即可。
+
+### 行为说明
+
+- 本地监听**强制绑定 `127.0.0.1`**，代码中写死，不提供配置项；
+- 端口默认由系统随机分配；需要固定端口时编辑配置文件的 `listen.ports`（按代理名称或代理 ID 匹配），端口被占用则该代理跳过并告警；
+- 管理员增删授权后，服务端主动推送最新列表，用户端自动建立/收回本地监听，无需重启；
+- 撤销授权时立即关闭本地监听，并断开该用户对所有代理的**活动连接**（审计结束原因为 `user_revoked`）；
+- 连接审计会额外记录 `user_id / user_name`，SQL 审计与来源 IP 白名单、连接数上限照常生效；
+- 注册令牌用后即从配置中清除；证书 90 天，剩余不足 30 天自动续期。
+
+### 配置与证书位置
+
+| 平台 | 目录 |
+| --- | --- |
+| Windows | `%APPDATA%\ptunnel-user\` |
+| macOS | `~/Library/Application Support/ptunnel-user/` |
+| Linux | `~/.config/ptunnel-user/` |
+
+目录内包含 `config.yaml`（服务端地址与名称）、`ca.pem`、`user.crt`、`user.key`。命令行参数：`-config <路径>`、`-console-addr 127.0.0.1:端口`、`-no-browser`。
+
+### 构建
+
+```powershell
+# Windows 开发机：交叉编译 windows amd64 + macOS(arm64/amd64) + linux
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-user.ps1 -Version 0.5.0
+```
+
+```bash
+# macOS / Linux 开发机
+VERSION=0.5.0 ./scripts/build-user.sh
+```
+
+产物输出到 `dist/user/`，并生成 `checksums.txt`。程序为纯 Go 单文件（`CGO_ENABLED=0`），无需安装运行时；macOS 首次运行若被 Gatekeeper 拦截，右键「打开」或执行 `xattr -dr com.apple.quarantine <文件>`。
+
 ## Docker 部署
 
 仓库根目录提供多阶段 [Dockerfile](Dockerfile)，运行镜像为非 root、Alpine、含健康检查。
@@ -161,9 +212,13 @@ docker run -d --name ptunnel-server \
 # 前端（产物输出到 internal/server/web/dist，供 go:embed 使用）
 cd web && npm install && npm run build && cd ..
 
-# 服务端 / 客户端
+# 服务端 / 客户端 / 用户端
 go build -trimpath -ldflags "-s -w -X main.version=0.4.0" -o bin/ptunnel-server ./cmd/ptunnel-server
 go build -trimpath -ldflags "-s -w -X main.version=0.4.0" -o bin/ptunnel-client ./cmd/ptunnel-client
+go build -trimpath -ldflags "-s -w -X main.version=0.4.0" -o bin/ptunnel-user ./cmd/ptunnel-user
+
+# 用户端多平台产物（windows / darwin / linux）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-user.ps1 -Version 0.5.0
 
 # 或使用 Makefile
 make web build
@@ -181,8 +236,10 @@ GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w -X main.version
 ## 目录结构
 
 ```text
-cmd/                服务端与客户端入口
+cmd/                服务端 / 客户端 / 用户端入口
 internal/agent/     客户端：注册、隧道维持、转发
+internal/useragent/ 用户端：注册、授权热更新、本地回环端口映射
+internal/userconsole/ 用户端内置本地控制台（单文件 HTML，go:embed）
 internal/server/    服务端：API、Web、隧道会话、端口监听、代理转发
 internal/audit/     连接审计（异步批量落库、MAC 解析）
 internal/sqllog/    SQL 审计文件写入（按天分割、gzip、保留清理）
@@ -191,6 +248,7 @@ internal/release/   客户端升级包的落盘、校验、版本比较与按平
 internal/store/     SQLite / MySQL 存储与迁移
 internal/ops/       进程 CPU/内存/线程/句柄采集（Windows/Linux）
 internal/tunnel/    TLS + yamux 隧道协议
+scripts/            用户端多平台构建脚本（PowerShell / Shell）
 web/                Vue 3 + Element Plus + ECharts 管理台
 docs/               设计、选型、使用手册、问题处理、压测报告
 packaging/systemd/  systemd 单元示例
@@ -217,6 +275,8 @@ Dockerfile          服务端镜像
 ## 已知限制
 
 - 仅支持 TCP 转发，暂不支持 UDP；
+- 用户端只支持 TCP 代理；未指定固定端口时，每次启动的本地回环端口都会变化；
+- 用户端暂不支持在线升级，升级需替换二进制后重启；
 - 在线升级仅支持 Linux / macOS 客户端，Windows 客户端需手工替换二进制；
 - 不支持 HTTP 域名/路径级路由；
 - 单机部署（SQLite / MySQL），无多节点高可用；
@@ -232,6 +292,7 @@ Dockerfile          服务端镜像
 - [使用手册](docs/03-使用手册.md)
 - [问题处理](docs/04-问题处理.md)
 - [压测报告](docs/05-压测报告.md)
+- [用户端设计与使用](docs/06-用户端设计.md)
 
 ## 许可证
 

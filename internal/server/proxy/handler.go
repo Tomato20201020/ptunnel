@@ -197,6 +197,11 @@ type UserIdent interface {
 	UserLabel() (id, name string)
 }
 
+// CloseReasoner 由包装连接实现，用于在特定场景（如用户授权被撤销）覆盖结束原因。
+type CloseReasoner interface {
+	CloseReason() string
+}
+
 // PortHandler 返回给 PortRegistry 使用的处理器。
 func (h *Handler) PortHandler(p portmgr.Proxy, c net.Conn) {
 	start := time.Now()
@@ -327,6 +332,11 @@ func (h *Handler) PortHandler(p portmgr.Proxy, c net.Conn) {
 
 	// 单连接字节计数：先本地累加，结束时汇总到代理累计值，避免把代理历史流量算进本条记录
 	reason := h.pipe(c, stream, p, &connIn, &connOut, h.newSniffer(p, entry))
+	if cr, ok := c.(CloseReasoner); ok {
+		if r := cr.CloseReason(); r != "" {
+			reason = r
+		}
+	}
 	mt.bytesIn.Add(connIn.Load())
 	mt.bytesOut.Add(connOut.Load())
 	finish(reason, connIn.Load(), connOut.Load())
