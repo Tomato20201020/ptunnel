@@ -36,6 +36,7 @@ type Options struct {
 type Session struct {
 	ClientID   string
 	ClientName string
+	ClientKind string
 	RemoteAddr string
 	Since      time.Time
 	mux        *yamux.Session
@@ -60,6 +61,8 @@ type Manager struct {
 
 	// OnProxiesRegistered 在客户端本地代理登记为「已通过」后触发，用于同步端口监听。
 	OnProxiesRegistered func()
+	// UserStream 处理用户端主动打开的数据流；由上层注入，负责读流头、校验授权并转发。
+	UserStream func(clientID, remoteAddr string, c net.Conn)
 }
 
 // New 创建会话管理器。
@@ -148,13 +151,25 @@ func (m *Manager) Attach(conn net.Conn) error {
 		return fmt.Errorf("客户端证书已被吊销")
 	}
 
+	// 角色必须与证书登记的记录一致，防止用客户端证书冒充用户端或反之
+	role := hello.Role
+	if role == "" {
+		role = "agent" // 兼容旧客户端
+	}
+	if client.Kind != "" && client.Kind != role {
+		return fmt.Errorf("角色不匹配：记录为 %s，hello 声明为 %s", client.Kind, role)
+	}
+
 	m.st.SetClientSeen(client.ID, hello.Version, hello.OS, hello.Arch, conn.RemoteAddr().String())
 	m.markUpgraded(client.ID, hello.Version)
-	m.registerLocalProxies(client, hello.Proxies)
+	if role == "agent" {
+		m.registerLocalProxies(client, hello.Proxies)
+	}
 
 	sess := &Session{
 		ClientID:   client.ID,
 		ClientName: client.Name,
+		ClientKind: role,
 		RemoteAddr: conn.RemoteAddr().String(),
 		Since:      time.Now(),
 		mux:        muxSession,
@@ -172,7 +187,12 @@ func (m *Manager) Attach(conn net.Conn) error {
 	}); err != nil {
 		return err
 	}
-	if err := m.Push(client.ID); err != nil {
+	if role == "user" {
+		if err := m.PushUserGrants(client.ID); err != nil {
+			m.log.Warn("首次下发授权失败", "client", client.Name, "err", err)
+		}
+		go m.acceptUserStreams(sess)
+	} else if err := m.Push(client.ID); err != nil {
 		m.log.Warn("首次下发配置失败", "client", client.Name, "err", err)
 	}
 
@@ -448,7 +468,13 @@ func (m *Manager) Snapshot() []SessionInfo {
 func (m *Manager) Count() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return len(m.sessions)
+	n := 0
+	for _, s := range m.sessions {
+		if s.ClientKind != "user" {
+			n++
+		}
+	}
+	return n
 }
 
 // SessionDetail 在线会话的详细快照（供运维检测）。
@@ -499,6 +525,56 @@ func (m *Manager) KickAll(retryAfter int) {
 			continue
 		}
 		_ = sess.ctrl.Send(tunnel.MsgServerShutdown, tunnel.ServerShutdown{RetryAfterSec: retryAfter})
+	}
+}
+
+// PushUserGrants 向在线用户端下发全量授权列表。
+func (m *Manager) PushUserGrants(clientID string) error {
+	s := m.Get(clientID)
+	if s == nil {
+		return fmt.Errorf("客户端不在线")
+	}
+	grants, err := m.st.ListGrantsByClient(clientID)
+	if err != nil {
+		return err
+	}
+	items := make([]tunnel.UserGrant, 0, len(grants))
+	for _, g := range grants {
+		items = append(items, tunnel.UserGrant{ProxyID: g.ProxyID, Name: g.Name, RemotePort: g.RemotePort})
+	}
+	return s.ctrl.Send(tunnel.MsgUserGrants, tunnel.UserGrants{Grants: items})
+}
+
+// acceptUserStreams 接收用户端主动打开的数据流，交给回调处理。
+func (m *Manager) acceptUserStreams(s *Session) {
+	for {
+		stream, err := s.mux.AcceptStream()
+		if err != nil {
+			return
+		}
+		select {
+		case <-s.closed:
+			_ = stream.Close()
+			return
+		default:
+		}
+		if m.UserStream == nil {
+			_ = stream.Close()
+			continue
+		}
+		limit := m.opts.MaxStreams
+		if m.opts.MaxConnsPerClient > 0 && (limit <= 0 || m.opts.MaxConnsPerClient < limit) {
+			limit = m.opts.MaxConnsPerClient
+		}
+		if limit > 0 && s.streams.Add(1) > int64(limit) {
+			s.streams.Add(-1)
+			_ = stream.Close()
+			continue
+		}
+		go func(st net.Conn) {
+			defer s.streams.Add(-1)
+			m.UserStream(s.ClientID, s.RemoteAddr, st)
+		}(stream)
 	}
 }
 

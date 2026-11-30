@@ -42,11 +42,25 @@ type LocalProxy struct {
 
 // Hello 客户端上线握手。
 type Hello struct {
-	ClientID string       `json:"client_id"`
-	Version  string       `json:"version"`
-	OS       string       `json:"os"`
-	Arch     string       `json:"arch"`
-	Proxies  []LocalProxy `json:"proxies"`
+	ClientID string `json:"client_id"`
+	Version  string `json:"version"`
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+	// Role 会话角色：agent（提供代理）/ user（消费代理）；留空按 agent 处理以兼容旧客户端。
+	Role    string       `json:"role"`
+	Proxies []LocalProxy `json:"proxies"`
+}
+
+// UserGrant 用户端被授权的代理（不含转发目标地址）。
+type UserGrant struct {
+	ProxyID    string `json:"proxy_id"`
+	Name       string `json:"name"`
+	RemotePort int    `json:"remote_port"`
+}
+
+// UserGrants 下发给用户端的全量授权列表。
+type UserGrants struct {
+	Grants []UserGrant `json:"grants"`
 }
 
 // HelloAck 服务端握手确认。
@@ -152,6 +166,7 @@ const (
 	MsgServerShutdown = "server_shutdown"
 	MsgUpgrade        = "upgrade"
 	MsgUpgradeResult  = "upgrade_result"
+	MsgUserGrants     = "user_grants"
 )
 
 type envelope struct {

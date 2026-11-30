@@ -187,6 +187,8 @@ func run(cfgPath string, logger *slog.Logger) error {
 
 	// 客户端本地登记并自动通过审批后，需要重建端口监听
 	mgr.OnProxiesRegistered = apiSrv.SyncPorts
+	// 用户端主动打开的数据流交由管理面校验授权并复用现有转发逻辑
+	mgr.UserStream = apiSrv.HandleUserStream
 	apiSrv.SyncPorts()
 
 	// 审计保留清理

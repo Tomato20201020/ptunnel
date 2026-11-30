@@ -191,6 +191,12 @@ func (h *Handler) ActiveConns() []ActiveConnInfo {
 	return out
 }
 
+// UserIdent 由「经用户端隧道接入」的连接实现，用于在审计中标注具体用户端。
+// 普通公网直连的 net.Conn 不实现该接口，此时审计中的用户字段为空。
+type UserIdent interface {
+	UserLabel() (id, name string)
+}
+
 // PortHandler 返回给 PortRegistry 使用的处理器。
 func (h *Handler) PortHandler(p portmgr.Proxy, c net.Conn) {
 	start := time.Now()
@@ -217,6 +223,9 @@ func (h *Handler) PortHandler(p portmgr.Proxy, c net.Conn) {
 		SrcIP:      srcIP,
 		SrcPort:    srcPort,
 		StartedAt:  start,
+	}
+	if u, ok := c.(UserIdent); ok {
+		entry.UserID, entry.UserName = u.UserLabel()
 	}
 
 	mt := h.counter(p.ID)

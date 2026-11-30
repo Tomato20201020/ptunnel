@@ -142,8 +142,11 @@ func (s *Store) UpdateProxy(p *Proxy) error {
 	return err
 }
 
-// DeleteProxy 删除代理。
+// DeleteProxy 删除代理及其用户端授权。
 func (s *Store) DeleteProxy(id string) error {
+	if _, err := s.db.Exec(`DELETE FROM proxy_grants WHERE proxy_id = ?`, id); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`DELETE FROM proxies WHERE id = ?`, id)
 	return err
 }

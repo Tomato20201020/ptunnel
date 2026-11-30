@@ -140,6 +140,16 @@ func (r *Registry) Count() int {
 	return len(r.entries)
 }
 
+// Get 返回指定代理当前的运行配置，未在监听中则返回 false。
+func (r *Registry) Get(proxyID string) (Proxy, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e, ok := r.entries[proxyID]; ok {
+		return e.current(), true
+	}
+	return Proxy{}, false
+}
+
 // ActiveConns 返回某代理当前活跃连接数。
 func (r *Registry) ActiveConns(proxyID string) int64 {
 	r.mu.Lock()

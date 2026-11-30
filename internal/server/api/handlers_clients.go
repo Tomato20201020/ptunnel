@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,7 @@ type clientDTO struct {
 	LatestVersion string                  `json:"latest_version"`
 	Upgradable    bool                    `json:"upgradable"`
 	Upgrade       *clientmgr.UpgradeState `json:"upgrade,omitempty"`
+	GrantCount    int                     `json:"grant_count"`
 }
 
 func (s *Server) toClientDTO(c *store.Client) clientDTO {
@@ -38,6 +40,12 @@ func (s *Server) toClientDTOWith(c *store.Client, idx map[string]string) clientD
 		}
 	}
 	latest := idx[c.OS+"/"+c.Arch]
+	grants := 0
+	if c.Kind == "user" {
+		if g, err := s.st.ListGrantsByClient(c.ID); err == nil {
+			grants = len(g)
+		}
+	}
 	return clientDTO{
 		Client:        c,
 		Online:        s.mgr.IsOnline(c.ID),
@@ -46,11 +54,12 @@ func (s *Server) toClientDTOWith(c *store.Client, idx map[string]string) clientD
 		LatestVersion: latest,
 		Upgradable:    release.IsUpgradeable(c.Version, latest),
 		Upgrade:       s.mgr.UpgradeStateFor(c.ID),
+		GrantCount:    grants,
 	}
 }
 
 func (s *Server) handleListClients(c *gin.Context) {
-	list, err := s.st.ListClients()
+	list, err := s.st.ListClientsByKind(strings.ToLower(strings.TrimSpace(c.Query("kind"))))
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "db_error", "查询客户端失败")
 		return
@@ -66,12 +75,22 @@ func (s *Server) handleListClients(c *gin.Context) {
 type createClientReq struct {
 	Name   string `json:"name" binding:"required"`
 	Remark string `json:"remark"`
+	// Kind 客户端类型：agent（默认，提供代理）/ user（用户端，消费代理）
+	Kind string `json:"kind"`
 }
 
 func (s *Server) handleCreateClient(c *gin.Context) {
 	var req createClientReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, "invalid_body", "请填写客户端名称")
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(req.Kind))
+	if kind == "" {
+		kind = "agent"
+	}
+	if kind != "agent" && kind != "user" {
+		fail(c, http.StatusBadRequest, "invalid_kind", "类型仅支持 agent（内网客户端）或 user（用户端）")
 		return
 	}
 	if existing, _ := s.st.GetClientByName(req.Name); existing != nil {
@@ -85,6 +104,7 @@ func (s *Server) handleCreateClient(c *gin.Context) {
 		Remark:    req.Remark,
 		Enabled:   true,
 		Status:    "offline",
+		Kind:      kind,
 		TokenHash: auth.TokenHash(token),
 	}
 	expire := time.Now().Add(15 * time.Minute)

@@ -93,6 +93,8 @@ type ConnLog struct {
 	SrcPort     int        `json:"src_port"`
 	SrcMAC      string     `json:"src_mac"`
 	MACSource   string     `json:"mac_source"`
+	UserID      string     `json:"user_id"`
+	UserName    string     `json:"user_name"`
 	StartedAt   time.Time  `json:"started_at"`
 	EndedAt     *time.Time `json:"ended_at"`
 	DurationMS  int64      `json:"duration_ms"`
@@ -136,8 +138,8 @@ func (s *Store) InsertConnLogs(list []*ConnLog) error {
 	}
 	stmt, err := tx.Prepare(`INSERT INTO conn_logs(conn_id, client_id, client_name, proxy_id, proxy_name,
 		protocol, listen_addr, remote_port, target_addr, src_ip, src_port, src_mac, mac_source,
-		started_at, ended_at, duration_ms, bytes_in, bytes_out, close_reason, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, '', ?)`)
+		user_id, user_name, started_at, ended_at, duration_ms, bytes_in, bytes_out, close_reason, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, '', ?)`)
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -146,7 +148,8 @@ func (s *Store) InsertConnLogs(list []*ConnLog) error {
 	for _, l := range list {
 		if _, err := stmt.Exec(l.ConnID, l.ClientID, l.ClientName, l.ProxyID, l.ProxyName, l.Protocol,
 			l.ListenAddr, l.RemotePort, l.TargetAddr, l.SrcIP, l.SrcPort, nullableStr(l.SrcMAC),
-			orDefault(l.MACSource, "none"), l.StartedAt.UnixMilli(), l.StartedAt.UnixMilli()); err != nil {
+			orDefault(l.MACSource, "none"), l.UserID, l.UserName,
+			l.StartedAt.UnixMilli(), l.StartedAt.UnixMilli()); err != nil {
 			_ = tx.Rollback()
 			return err
 		}
@@ -187,8 +190,8 @@ func (s *Store) UpdateConnLogMAC(connID, mac, source string) error {
 }
 
 const connCols = `id, conn_id, client_id, client_name, proxy_id, proxy_name, protocol, listen_addr,
-	remote_port, target_addr, src_ip, src_port, src_mac, mac_source, started_at, ended_at,
-	duration_ms, bytes_in, bytes_out, close_reason, created_at`
+	remote_port, target_addr, src_ip, src_port, src_mac, mac_source, user_id, user_name,
+	started_at, ended_at, duration_ms, bytes_in, bytes_out, close_reason, created_at`
 
 func scanConn(sc interface{ Scan(dest ...any) error }) (*ConnLog, error) {
 	var l ConnLog
@@ -198,6 +201,7 @@ func scanConn(sc interface{ Scan(dest ...any) error }) (*ConnLog, error) {
 	var started, created int64
 	err := sc.Scan(&l.ID, &l.ConnID, &l.ClientID, &l.ClientName, &l.ProxyID, &l.ProxyName, &l.Protocol,
 		&l.ListenAddr, &l.RemotePort, &l.TargetAddr, &l.SrcIP, &l.SrcPort, &mac, &l.MACSource,
+		&l.UserID, &l.UserName,
 		&started, &ended, &duration, &l.BytesIn, &l.BytesOut, &reason, &created)
 	if err != nil {
 		return nil, err

@@ -54,6 +54,10 @@ type Server struct {
 	loginMu    sync.Mutex
 	loginFails map[string]*loginState
 	version    string
+
+	// 用户端活动连接（用于撤销授权时立即断开）
+	userMu    sync.Mutex
+	userConns map[*userConn]struct{}
 }
 
 type loginState struct {
@@ -84,6 +88,7 @@ func New(cfg *config.ServerConfig, st *store.Store, mgr *clientmgr.Manager, port
 		startedAt:  time.Now(),
 		loginFails: map[string]*loginState{},
 		version:    version,
+		userConns:  map[*userConn]struct{}{},
 	}
 	s.router = s.buildRouter()
 	return s
@@ -177,6 +182,7 @@ func (s *Server) buildRouter() *gin.Engine {
 		authed.POST("/clients/:id/enroll-token", s.handleNewToken)
 		authed.POST("/clients/:id/revoke-cert", s.handleRevokeCert)
 		authed.GET("/clients/:id/pending", s.handlePendingProxies)
+		authed.GET("/clients/:id/grants", s.handleGetClientGrants)
 		authed.POST("/clients/:id/upgrade", s.handleUpgradeClient)
 
 		authed.GET("/releases", s.handleListReleases)
@@ -187,6 +193,8 @@ func (s *Server) buildRouter() *gin.Engine {
 		authed.POST("/proxies", s.handleCreateProxy)
 		authed.PATCH("/proxies/:id", s.handleUpdateProxy)
 		authed.DELETE("/proxies/:id", s.handleDeleteProxy)
+		authed.GET("/proxies/:id/grants", s.handleGetProxyGrants)
+		authed.PUT("/proxies/:id/grants", s.handlePutProxyGrants)
 		authed.POST("/proxies/:id/enable", s.handleEnableProxy(true))
 		authed.POST("/proxies/:id/disable", s.handleEnableProxy(false))
 		authed.POST("/proxies/:id/approve", s.handleApproveProxy("approved"))
