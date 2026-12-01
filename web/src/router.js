@@ -4,7 +4,8 @@ import api from './api'
 const routes = [
   { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
   { path: '/', component: () => import('./views/Dashboard.vue') },
-  { path: '/clients', component: () => import('./views/Clients.vue') },
+  { path: '/clients', component: () => import('./views/Clients.vue'), meta: { kind: 'agent' } },
+  { path: '/user-clients', component: () => import('./views/Clients.vue'), meta: { kind: 'user' } },
   { path: '/proxies', component: () => import('./views/Proxies.vue') },
   { path: '/connections', component: () => import('./views/Connections.vue') },
   { path: '/sql-audit', component: () => import('./views/SqlAudit.vue') },

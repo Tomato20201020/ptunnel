@@ -5,7 +5,8 @@
       <div class="brand">PortTunnel</div>
       <el-menu :default-active="$route.path" router class="menu" background-color="#1f2d3d" text-color="#c0c4cc" active-text-color="#409eff">
         <el-menu-item index="/">仪表盘</el-menu-item>
-        <el-menu-item index="/clients">客户端</el-menu-item>
+        <el-menu-item index="/clients">内网客户端</el-menu-item>
+        <el-menu-item index="/user-clients">用户端</el-menu-item>
         <el-menu-item index="/proxies">端口代理</el-menu-item>
         <el-menu-item index="/connections">连接审计</el-menu-item>
         <el-menu-item index="/sql-audit">SQL 审计</el-menu-item>
@@ -41,7 +42,8 @@ const isPublic = computed(() => !!route.meta.public)
 const username = computed(() => userState.username || '')
 const titles = {
   '/': '仪表盘',
-  '/clients': '客户端管理',
+  '/clients': '内网客户端',
+  '/user-clients': '用户端',
   '/proxies': '端口代理',
   '/connections': '连接审计',
   '/sql-audit': 'SQL 审计',

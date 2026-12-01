@@ -1,10 +1,10 @@
 <template>
   <div>
     <div class="toolbar">
-      <el-button type="primary" @click="openCreate">新建客户端</el-button>
+      <el-button type="primary" @click="openCreate">{{ isUser ? '新建用户端' : '新建客户端' }}</el-button>
       <el-button @click="load">刷新</el-button>
-      <el-button @click="openReleases">版本管理</el-button>
-      <span class="muted">共 {{ items.length }} 个客户端</span>
+      <el-button v-if="!isUser" @click="openReleases">版本管理</el-button>
+      <span class="muted">共 {{ items.length }} 个{{ isUser ? '用户端' : '内网客户端' }}</span>
     </div>
 
     <el-card shadow="never">
@@ -13,12 +13,6 @@
           <template #default="{ row }">
             <div>{{ row.name }}</div>
             <div class="muted mono">{{ row.id }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="类型" width="110">
-          <template #default="{ row }">
-            <el-tag v-if="row.kind === 'user'" type="warning" size="small">用户端</el-tag>
-            <el-tag v-else type="info" size="small">内网客户端</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110">
@@ -32,18 +26,20 @@
           <template #default="{ row }">
             <div>
               {{ row.version || '-' }}
-              <el-tag v-if="row.upgrade && row.upgrade.status === 'pending'" type="info" size="small" style="margin-left:6px">升级中</el-tag>
-              <el-tag v-else-if="row.upgrade && row.upgrade.status === 'failed'" type="danger" size="small" style="margin-left:6px" :title="row.upgrade.message">升级失败</el-tag>
-              <el-tag v-else-if="row.upgradable" type="warning" size="small" style="margin-left:6px">可升级 → {{ row.latest_version }}</el-tag>
-              <el-tag v-else-if="row.upgrade && row.upgrade.status === 'ok'" type="success" size="small" style="margin-left:6px">已升级</el-tag>
+              <template v-if="!isUser">
+                <el-tag v-if="row.upgrade && row.upgrade.status === 'pending'" type="info" size="small" style="margin-left:6px">升级中</el-tag>
+                <el-tag v-else-if="row.upgrade && row.upgrade.status === 'failed'" type="danger" size="small" style="margin-left:6px" :title="row.upgrade.message">升级失败</el-tag>
+                <el-tag v-else-if="row.upgradable" type="warning" size="small" style="margin-left:6px">可升级 → {{ row.latest_version }}</el-tag>
+                <el-tag v-else-if="row.upgrade && row.upgrade.status === 'ok'" type="success" size="small" style="margin-left:6px">已升级</el-tag>
+              </template>
             </div>
             <div class="muted mono">{{ row.remote_addr || '-' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="代理 / 授权" width="110">
-          <template #default="{ row }">{{ row.kind === 'user' ? (row.grant_count || 0) : (row.proxy_count || 0) }}</template>
+        <el-table-column :label="isUser ? '授权代理' : '代理数'" width="110">
+          <template #default="{ row }">{{ isUser ? (row.grant_count || 0) : (row.proxy_count || 0) }}</template>
         </el-table-column>
-        <el-table-column label="待审批" width="90">
+        <el-table-column v-if="!isUser" label="待审批" width="90">
           <template #default="{ row }">
             <el-tag v-if="row.pending_count" type="warning" size="small">{{ row.pending_count }}</el-tag>
             <span v-else class="muted">0</span>
@@ -53,9 +49,9 @@
           <template #default="{ row }">{{ formatTime(row.last_seen_at) }}</template>
         </el-table-column>
         <el-table-column label="备注" min-width="120" prop="remark" />
-        <el-table-column label="操作" width="350" fixed="right">
+        <el-table-column label="操作" :width="isUser ? 290 : 350" fixed="right">
           <template #default="{ row }">
-            <el-button link type="success" :disabled="!row.online || !row.upgradable" @click="upgrade(row)">升级</el-button>
+            <el-button v-if="!isUser" link type="success" :disabled="!row.online || !row.upgradable" @click="upgrade(row)">升级</el-button>
             <el-button link type="primary" @click="showToken(row)">注册令牌</el-button>
             <el-button link type="primary" @click="toggle(row)">{{ row.enabled ? '禁用' : '启用' }}</el-button>
             <el-button link type="warning" @click="revoke(row)">吊销证书</el-button>
@@ -65,32 +61,27 @@
       </el-table>
     </el-card>
 
-    <el-dialog v-model="createVisible" title="新建客户端" width="440px">
+    <el-dialog v-model="createVisible" :title="isUser ? '新建用户端' : '新建客户端'" width="440px">
       <el-form :model="form" label-width="80px">
-        <el-form-item label="类型">
-          <el-radio-group v-model="form.kind">
-            <el-radio value="agent">内网客户端</el-radio>
-            <el-radio value="user">用户端</el-radio>
-          </el-radio-group>
-          <div class="muted" style="margin-top: 4px">
-            {{ form.kind === 'user' ? '用户端只做端口映射，需要单独授权可访问的代理' : '内网客户端运行在被访问的内网机器上，负责注册代理' }}
-          </div>
-        </el-form-item>
         <el-form-item label="名称">
-          <el-input v-model="form.name" placeholder="例如 web01" />
+          <el-input v-model="form.name" :placeholder="isUser ? '例如 张三的电脑' : '例如 web01'" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" placeholder="可选" />
         </el-form-item>
       </el-form>
+      <div class="muted" style="margin-top: -8px">
+        {{ isUser ? '用户端只做端口映射，创建后需在「端口代理」中为其授权可访问的代理。' : '内网客户端运行在被访问的内网机器上，负责注册并转发代理。' }}
+      </div>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="create">创建并生成令牌</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="tokenVisible" title="客户端注册令牌" width="560px">
-      <el-alert type="warning" :closable="false" show-icon title="令牌仅显示一次，15 分钟内有效" description="将下面的配置片段写入客户端 client.yaml 后启动客户端。" />
+    <el-dialog v-model="tokenVisible" :title="tokenClient && tokenClient.kind === 'user' ? '用户端注册令牌' : '客户端注册令牌'" width="560px">
+      <el-alert type="warning" :closable="false" show-icon title="令牌仅显示一次，15 分钟内有效"
+        :description="tokenClient && tokenClient.kind === 'user' ? '在用户端控制台填写服务端地址与该令牌完成注册。' : '将下面的配置片段写入客户端 client.yaml 后启动客户端。'" />
       <pre class="mono code">{{ tokenConfig }}</pre>
       <div class="muted">令牌明文：</div>
       <el-input :model-value="token" readonly>
@@ -164,9 +155,14 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { errText } from '../api'
 import { formatTime } from '../utils'
+
+const route = useRoute()
+// 同一个组件承载两个页面：/clients（内网客户端）与 /user-clients（用户端）
+const isUser = computed(() => route.meta.kind === 'user')
 
 const items = ref([])
 const loading = ref(false)
@@ -175,7 +171,7 @@ const createVisible = ref(false)
 const tokenVisible = ref(false)
 const token = ref('')
 const tokenClient = ref(null)
-const form = reactive({ kind: 'agent', name: '', remark: '' })
+const form = reactive({ name: '', remark: '' })
 
 const releasesVisible = ref(false)
 const releases = ref([])
@@ -208,7 +204,7 @@ const tokenConfig = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const { data } = await api.get('/api/clients')
+    const { data } = await api.get('/api/clients', { params: { kind: isUser.value ? 'user' : 'agent' } })
     items.value = data.items || []
   } finally {
     loading.value = false
@@ -216,7 +212,6 @@ async function load() {
 }
 
 function openCreate() {
-  form.kind = 'agent'
   form.name = ''
   form.remark = ''
   createVisible.value = true
@@ -229,7 +224,7 @@ async function create() {
   }
   saving.value = true
   try {
-    const { data } = await api.post('/api/clients', form)
+    const { data } = await api.post('/api/clients', { ...form, kind: isUser.value ? 'user' : 'agent' })
     createVisible.value = false
     token.value = data.enroll_token
     tokenClient.value = data.client
@@ -265,7 +260,7 @@ async function toggle(row) {
 
 async function revoke(row) {
   try {
-    await ElMessageBox.confirm(`确定吊销客户端 ${row.name} 的证书？在线连接会被立即断开。`, '吊销证书', { type: 'warning' })
+    await ElMessageBox.confirm(`确定吊销${isUser.value ? '用户端' : '客户端'} ${row.name} 的证书？在线连接会被立即断开。`, '吊销证书', { type: 'warning' })
   } catch {
     return
   }
@@ -280,7 +275,11 @@ async function revoke(row) {
 
 async function remove(row) {
   try {
-    await ElMessageBox.confirm(`删除客户端 ${row.name} 会同时删除其全部代理规则，确定继续？`, '删除客户端', { type: 'warning' })
+    if (isUser.value) {
+      await ElMessageBox.confirm(`删除用户端 ${row.name} 会同时删除其全部代理授权，确定继续？`, '删除用户端', { type: 'warning' })
+    } else {
+      await ElMessageBox.confirm(`删除客户端 ${row.name} 会同时删除其全部代理规则，确定继续？`, '删除客户端', { type: 'warning' })
+    }
   } catch {
     return
   }
